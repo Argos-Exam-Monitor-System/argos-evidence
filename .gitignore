@@ -1,0 +1,22 @@
+# Gerados pelo Cargo
+debug
+target
+
+# Backups do rustfmt
+**/*.rs.bk
+
+# Símbolos de depuração do MSVC
+*.pdb
+
+# cargo-mutants (T41-evidence)
+**/mutants.out*/
+
+# Cobertura do cargo-llvm-cov (T40-evidence)
+lcov.info
+*.profraw
+*.profdata
+
+# Variáveis locais, com credenciais do MinIO e do RabbitMQ
+.env
+.env.*
+!.env.example
