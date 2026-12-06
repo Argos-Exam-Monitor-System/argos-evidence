@@ -1,0 +1,18 @@
+# Release vX.Y.Z publicada na main: sobe o Serviço de Evidências no servidor de produção (T56).
+# O deploy em si está no argos-infra (deploy-servico.yml): aprovação no environment
+# production, deploy.sh evidence <tag> por SSH e conferência do sistema publicado.
+name: Deploy
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    uses: Argos-Exam-Monitor-System/argos-infra/.github/workflows/deploy-servico.yml@main
+    with:
+      servico: evidence
+    secrets: inherit
