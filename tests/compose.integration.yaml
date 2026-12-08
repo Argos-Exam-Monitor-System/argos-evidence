@@ -1,0 +1,105 @@
+# Overlay sobre argos-infra/compose.yaml. Não usa o override local nem o .env do usuário.
+# O executor escolhe um projeto exclusivo; volumes, rede e portas pertencem só a ele.
+services:
+  postgres:
+    volumes:
+      - ${T22_ASSETS:?Use tests/run_integration.py}/init-keycloak-db.sh:/docker-entrypoint-initdb.d/10-create-keycloak-database.sh:ro
+  rabbitmq-init:
+    volumes:
+      - ${T22_ASSETS}/rabbitmq-provision.sh:/usr/local/bin/provision-rabbitmq.sh:ro
+  minio-init:
+    volumes:
+      - ${T22_ASSETS}/minio-provision.sh:/usr/local/bin/provision-minio.sh:ro
+  keycloak:
+    command: start-dev --http-host=0.0.0.0 --http-port=8080 --import-realm
+    environment:
+      ARGOS_DEV_PASSWORD: ${ARGOS_DEV_PASSWORD:?Use tests/run_integration.py}
+      KC_HOSTNAME: http://keycloak:8080
+    volumes:
+      - ${T22_INFRA_ROOT:?Use tests/run_integration.py}/keycloak/realms/argos-dev.json:/opt/keycloak/data/import/argos-dev-realm.json:ro
+  api:
+    build:
+      context: ${T22_INFRA_ROOT}/argos-backend
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SERVER_ADDRESS: 0.0.0.0
+      DB_HOST: postgres
+      DB_NAME: ${POSTGRES_DB}
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/argos-dev
+      ARGOS_SIGNING_KEY: ${T22_SIGNING_KEY:?Use tests/run_integration.py}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_API_USER: ${RABBITMQ_API_USER}
+      RABBITMQ_API_PASSWORD: ${RABBITMQ_API_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      rabbitmq-init:
+        condition: service_completed_successfully
+    networks: [argos]
+  evidence:
+    build:
+      context: ${T22_EVIDENCE_ROOT}
+    environment:
+      ARGOS_EVIDENCE_LISTEN: 0.0.0.0:8082
+      ARGOS_EVIDENCE_JWKS_URL: http://api:8080/.well-known/jwks.json
+      ARGOS_EVIDENCE_STATE_DIR: /var/lib/argos-evidence
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_BUCKET: ${MINIO_EVIDENCE_BUCKET}
+      MINIO_ACCESS_KEY: ${MINIO_EVIDENCIAS_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_EVIDENCIAS_SECRET_KEY}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: '5672'
+      RABBITMQ_USER: ${RABBITMQ_EVIDENCIAS_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_EVIDENCIAS_PASSWORD}
+    volumes:
+      - evidence_state:/var/lib/argos-evidence
+    depends_on:
+      rabbitmq-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    mem_limit: 256m
+    stop_grace_period: 25s
+    networks: [argos]
+  dashboard:
+    build:
+      context: ${T22_INFRA_ROOT}/argos-dashboard
+      args:
+        VITE_API_BASE_URL: ''
+        VITE_DATA_SOURCE: api
+        VITE_KEYCLOAK_URL: http://keycloak:8080
+        VITE_KEYCLOAK_REALM: argos-dev
+    networks: [argos]
+  proxy:
+    image: nginxinc/nginx-unprivileged:1.28-alpine
+    volumes:
+      - ${T22_EVIDENCE_ROOT}/tests/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - '127.0.0.1::8080'
+    depends_on: [api, evidence, dashboard]
+    networks: [argos]
+  test-runner:
+    build:
+      context: ${T22_EVIDENCE_ROOT}/tests
+      dockerfile: Dockerfile.runner
+    profiles: [test]
+    environment:
+      ARGOS_DEV_PASSWORD: ${ARGOS_DEV_PASSWORD}
+      T22_SIGNING_KEY: ${T22_SIGNING_KEY}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_EVIDENCIAS_ACCESS_KEY: ${MINIO_EVIDENCIAS_ACCESS_KEY}
+      MINIO_EVIDENCIAS_SECRET_KEY: ${MINIO_EVIDENCIAS_SECRET_KEY}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    volumes:
+      - test_state:/state
+      - evidence_state:/evidence-state
+    networks: [argos]
+volumes:
+  evidence_state:
+  test_state:
