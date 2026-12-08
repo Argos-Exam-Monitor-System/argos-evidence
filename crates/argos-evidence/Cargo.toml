@@ -1,0 +1,32 @@
+[package]
+name = "argos-evidence"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+argos-common.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+jsonwebtoken.workspace = true
+lapin.workspace = true
+md-5.workspace = true
+reqwest.workspace = true
+rusqlite.workspace = true
+rusty-s3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+p256.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -3,7 +3,9 @@
 .idea
 .vscode
 target
-docs
+docs/*
+!docs/vetor-hmac.json
+tests
 *.md
 *.log
 .env

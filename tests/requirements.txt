@@ -1,0 +1,3 @@
+requests==2.34.2
+boto3==1.44.19
+cryptography==48.0.1
