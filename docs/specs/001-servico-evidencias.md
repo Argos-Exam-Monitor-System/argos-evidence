@@ -40,7 +40,7 @@ Implementar o recebimento autenticado e idempotente de JPEGs, com integridade SH
 
 ## 4. Fora do escopo
 
-T23 (consumo do aviso, vínculo, estados, alertas e consulta de evidências na API), T25 (captura e envio pelo cliente), T40/#3 (workflow e proteção de branches), T41/#4 (mutação) e ADR institucional da T43/#5. A política de descarte após 180 dias pertence à infra; não criar limpeza paralela no serviço.
+Consumo, vínculo, estados, alertas e consulta da T23 na API, T25 (captura e envio pelo cliente), T40/#3 (workflow e proteção de branches), T41/#4 (mutação) e ADR institucional da T43/#5. A política de descarte após 180 dias pertence à infra; não criar limpeza paralela no serviço.
 
 Não alterar `argos-infra/docs/project`, contratos do backend, políticas do MinIO ou Compose de produção nesta branch. Qualquer necessidade identificada entra em alteração própria, aprovada no repositório responsável. Nenhum deploy, publicação, push, merge ou fechamento de issue integra esta etapa.
 
@@ -80,7 +80,12 @@ Não alterar `argos-infra/docs/project`, contratos do backend, políticas do Min
 - `MINIO_ENDPOINT`, `MINIO_BUCKET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`; S3 com autenticação do serviço e criação condicional do objeto. O PUT simples com If-None-Match retornou 404 no MinIO fixado. A implementação usa uma parte multipart e finalização condicional, seguindo os testes da T08/T48 sem alterar permissões. O XML de sucesso também precisa ser validado. Partes incompletas não podem ser abortadas com a credencial atual e exigem limpeza administrativa; validar e registrar essa limitação.
 - `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`; validar a topologia passivamente, sem declarar ou alterar filas/exchanges.
 - Publicar mensagem persistente e roteável para `api.evidencias.recebidas`, com `mandatory`, publisher confirms, `content_type=application/json` e `message_id=evidence_id`. Timeout, nack ou retorno por ausência de rota contam como falha.
-- Payload exato de `argos-backend/docs/contracts/messaging.md`: `evidence_id`, `storage_key`, `sha256`, `size_bytes`, `received_at` UTC. Não acrescentar campos para resolver autorização sem aprovação do contrato.
+- O aviso de `argos-backend/docs/contracts/messaging.md` contém `evidence_id`,
+  `storage_key`, `sha256`, `size_bytes`, `received_at` UTC e `connection_id`
+  (P-02 da **T23**, aprovada em 08/12). O publisher combina os cinco metadados
+  originais com o UUID da coluna `connection_id` do journal, obtido da claim
+  autenticada. A recuperação lê os avisos em estado `STORED`. O payload
+  armazenado, o timestamp e os estados SQLite são preservados.
 - Persistir a informação necessária para distinguir recebido, gravação incerta, aviso pendente e aviso confirmado; não depender somente de mapa em memória. Resolver P-04 antes de escolher biblioteca ou formato dessa persistência.
 - Testar duas requisições simultâneas, dois hashes concorrentes, reinício e perda da confirmação. Estado desconhecido não pode produzir `200/201` nem sobrescrever objeto.
 
@@ -120,7 +125,7 @@ Subir PostgreSQL, RabbitMQ, jobs de provisionamento, MinIO e Keycloak reais; com
 | Upload válido e reenvio; chamadas concorrentes; recriação do contêiner | EVD-021 | Mesmo objeto e versão; resposta idempotente; conflito preserva original | PASS |
 | MinIO fora, RabbitMQ fora e falta de rota | Resiliência da T22; MQ-008 lado produtor | 503; objeto preservado; aviso pendente recuperado do volume sem novo upload | PASS |
 | Confirmação perdida depois de o broker aceitar | Falha ambígua de publicação | Não prometer exatamente uma vez; cenário determinístico separado ainda não executado | A EXECUTAR |
-| Consumo real e atualização do estado na API | MQ-008 completo, EVD-014, NFR-22B | Vínculo, estado e integridade no evento real | BLOCKED — T23 não localizada implementada no develop |
+| Consumo real e atualização do estado na API | MQ-008 completo, EVD-014, NFR-22B | Vínculo, estado e integridade no evento real | Ver a validação do addendum da T23 na seção 12 |
 | Envio pelo cliente real sem credencial S3/AMQP | CT-073 completo | Cliente usa somente HTTP autorizado | BLOCKED — fluxo T25 ainda não implementado no develop consultado |
 | Excesso de envios e tentativas de trocar o jti para contornar a cota | 0312-Q2 | Limite por connection_id; 429 e Retry-After | PASS |
 | Política e retenção do objeto | MQ-RT-22, INF-I6 | Escrita só em sessoes/; leitura/exclusão negadas; Governance/180 dias, sem comprovar expiração temporal | PASS |
@@ -151,7 +156,7 @@ As propostas P-01 a P-05 foram autorizadas na resposta “isso mesmo” de Muril
 | P-04 · persistência da idempotência | Avaliada a proposta de registro local durável: SQLite compilado no executável, WAL/FULL, volume dedicado e trava de uma instância escritora, sem JWT/JPEG. PUT condicional impede sobrescrita. Após PUT confirmado, o aviso pendente sobrevive a reinício. Se o processo cai durante o PUT ou antes de registrar seu sucesso, a credencial de escrita não permite provar o resultado: manter estado incerto e 503, exigindo reconciliação administrativa. Nunca presumir sucesso a partir de um 412. Volume/operação/retenção em produção exigem alteração própria na infra; reserva na API seria outro contrato. | Proposta autorizada; implementação inicial em testes; recuperação automática da janela incerta NÃO resolvida |
 | P-05 · avisos sob falha ambígua | Manter ao menos uma vez e consumo idempotente: um aviso no reenvio normal; possível republicação quando a confirmação se perdeu. Registrar a ressalva no critério “um aviso” da issue, sem prometer exatamente uma vez. | APROVADA nesta conversa; contrato exige confirmação e consumidor idempotente |
 | D-01 · autorização individual e prazo | O JWT atual autoriza sessão/participação/conexão, não uma evidência individual. O exp segue o horário-limite + 10 min; encerramento antecipado não revoga o token já emitido (014-Q-08). A spec 014 do backend atribui à T23 a conferência do prazo efetivo. Falta definir como demonstrar “outra conexão” e “somente pendentes”, inclusive com aviso antes do evento. Confirmar a divisão de responsabilidades ou aprovar contrato de autorização adicional nos repositórios responsáveis; não inventar claims, confiar em ids não assinados ou marcar EVD-013 completo como PASS. | Bloqueador contratual a decidir com Murilo/API |
-| D-02 · validação completa | T08/infra#11 está CLOSED; artefatos existem. A T23 ainda não foi localizada implementada; o cliente não tem o envio da T25. Aprovação da implementação da T22 não prova os casos de integração ainda dependentes dessas tarefas. | Dependências de E2E registradas; não considerar issue concluída sem ensaio exigido ou decisão humana explícita sobre os bloqueios |
+| D-02 · validação completa | T08/infra#11 está CLOSED; artefatos existem. A implementação local da T23 é testada em conjunto com este addendum. O cliente ainda depende do envio da T25. Aprovação da implementação da T22 não prova os casos de integração ainda dependentes dessas tarefas. | Dependências de E2E registradas; não considerar issue concluída sem ensaio exigido ou decisão humana explícita sobre os bloqueios |
 | D-03 · CI | #3 está OPEN, workflow somente em branch local preservada. O critério de CI verde permanece pendente até a integração/autorização da #3. Não misturar as issues sem autorização. | Dependência para Definition of Done |
 
 ## 12. Registro de preparação e validação
@@ -189,6 +194,19 @@ A tabela abaixo resume as rodadas. Os relatórios, o JSONL e o manifesto das exe
 | Projetos anteriores / falhas de execução | CRLF no job RabbitMQ e 404 no PUT condicional simples; ajustados no executor e no cliente S3, sem alterar infra ou políticas | FAIL históricos preservados no relatório; execução atual aprovada |
 | Ajustes após revisão independente, 08/12/2026 | `argos-common` passa a trazer `integrity.rs` e os 9 testes do vetor como cópia idêntica do cliente, no lugar de uma segunda implementação do HMAC; a vaga de capacidade é pedida depois da autenticação, com espera de até 2 s; `argos_evidence_receipts{state}` em `/metrics`; `code` no log da requisição; `fs2` removido; testes do roteador com emissor JWKS local para tokens, cabeçalhos, cota e armazenamento fora do ar. fmt, clippy e 17 testes aprovados | PASS local. `tests/run_integration.py` reexecutado em 08/12/2026 com o código ajustado, projeto `argos-t22-19792153`: exit 0, 29 PASS e os mesmos quatro BLOCKED |
 | Ensaio completo, CI remoto e revisão humana | Dependências e limites das seções 9 e 11 permanecem pendentes | BLOCKED / revisão pendente; issue não concluída |
+
+### Addendum P-02 da T23
+
+O produtor está em `feature/connection-id-evidence-receipt` sobre o `develop`
+`92eda3c7c659a09f41e4243faab99ca80575110b`. O PR do produtor, a revisão
+documental em argos-infra e o PR consumidor da T23 são entregas separadas.
+Publicar primeiro a API capaz de aceitar as duas formas do aviso. A T22
+continua enviando pelo mesmo exchange, routing key e fila. A homologação
+da T23 usou o Compose habitual e a T22 na porta 8082. Com o RabbitMQ real
+restaurado, a versão nova recuperou um aviso gravado pela T22 anterior no
+mesmo journal e entregou à API a origem e o `received_at` originais. O
+reenvio do mesmo upload recebeu `200`. A revisão do addendum passou
+`cargo fmt`, Clippy com `-D warnings` e os 19 testes do workspace.
 
 ## 13. Definition of Done
 

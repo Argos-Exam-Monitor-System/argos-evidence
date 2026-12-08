@@ -28,6 +28,7 @@ pub struct Receipt {
 #[derive(Debug, Clone)]
 pub struct Entry {
     pub receipt: Receipt,
+    pub connection_id: Uuid,
     pub state: i64,
 }
 
@@ -111,7 +112,8 @@ impl Journal {
                 if receipt.sha256 != hash || receipt.size_bytes != size {
                     return Err(ApiError::new(StatusCode::CONFLICT, "evidence_conflict"));
                 }
-                return Ok((Entry { receipt, state }, false));
+                let connection_id = connection.parse().map_err(|_| ApiError::unavailable())?;
+                return Ok((Entry { receipt, connection_id, state }, false));
             }
             let receipt = Receipt {
                 evidence_id: id,
@@ -125,7 +127,7 @@ impl Journal {
                 params![id.to_string(), claims.session_id.to_string(), claims.participation_id.to_string(), claims.connection_id.to_string(), payload]
             ).map_err(|_| ApiError::unavailable())?;
             transaction.commit().map_err(|_| ApiError::unavailable())?;
-            Ok((Entry { receipt, state: READY }, true))
+            Ok((Entry { receipt, connection_id: claims.connection_id, state: READY }, true))
         }).await
     }
 
@@ -148,7 +150,7 @@ impl Journal {
     pub async fn get(&self, id: Uuid) -> Result<Entry, ApiError> {
         self.run(move |db| {
             db.query_row(
-                "SELECT payload, state FROM receipts WHERE evidence_id=?1",
+                "SELECT payload, state, connection_id FROM receipts WHERE evidence_id=?1",
                 [id.to_string()],
                 entry_from_row,
             )
@@ -161,7 +163,7 @@ impl Journal {
         self.run(move |db| {
             let mut query = db
                 .prepare(
-                    "SELECT payload, state FROM receipts WHERE state=2 ORDER BY rowid LIMIT 32",
+                    "SELECT payload, state, connection_id FROM receipts WHERE state=2 ORDER BY rowid LIMIT 32",
                 )
                 .map_err(|_| ApiError::unavailable())?;
             query
@@ -209,9 +211,13 @@ impl Journal {
 
 fn entry_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
     let payload: String = row.get(0)?;
+    let connection_id: String = row.get(2)?;
     Ok(Entry {
         receipt: serde_json::from_str(&payload).map_err(|_| rusqlite::Error::InvalidQuery)?,
         state: row.get(1)?,
+        connection_id: connection_id
+            .parse()
+            .map_err(|_| rusqlite::Error::InvalidQuery)?,
     })
 }
 
@@ -241,6 +247,7 @@ mod tests {
             .await
             .unwrap();
         assert!(new);
+        assert_eq!(entry.connection_id, claims.connection_id);
         journal.set_state(id, STORED).await.unwrap();
         drop(journal);
         let journal = Journal::open(dir.path()).unwrap();
@@ -274,6 +281,70 @@ mod tests {
         journal.set_state(id, CONFIRMED).await.unwrap();
         assert!(journal.pending().await.unwrap().is_empty());
         assert_eq!(journal.counts().await.unwrap(), [0, 0, 0, 1, 0, 0]);
+    }
+
+    #[tokio::test]
+    async fn restores_new_wire_origin_from_legacy_sqlite_without_rewriting_the_receipt() {
+        let dir = tempfile::tempdir().unwrap();
+        let journal = Journal::open(dir.path()).unwrap();
+        let claims = claims();
+        let pending = Uuid::new_v4();
+        let confirmed = Uuid::new_v4();
+        let hash = "a".repeat(64);
+        let received_at = "2026-12-08T17:12:10.043Z";
+
+        let legacy = |id| {
+            serde_json::json!({
+                "evidence_id": id,
+                "storage_key": format!("sessoes/{}/{}/{id}.jpg", claims.session_id, claims.participation_id),
+                "sha256": hash,
+                "size_bytes": 100,
+                "received_at": received_at,
+            })
+            .to_string()
+        };
+        let pending_payload = legacy(pending);
+        {
+            let db = journal.db.lock().unwrap();
+            for (id, payload, state) in [
+                (pending, pending_payload.clone(), STORED),
+                (confirmed, legacy(confirmed), CONFIRMED),
+            ] {
+                db.execute(
+                    "INSERT INTO receipts VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        id.to_string(),
+                        claims.session_id.to_string(),
+                        claims.participation_id.to_string(),
+                        claims.connection_id.to_string(),
+                        payload,
+                        state
+                    ],
+                )
+                .unwrap();
+            }
+        }
+        drop(journal);
+        let journal = Journal::open(dir.path()).unwrap();
+        let rows = journal.pending().await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].receipt.evidence_id, pending);
+        assert_eq!(rows[0].connection_id, claims.connection_id);
+
+        let current = journal.get(pending).await.unwrap();
+        let (resent, first) = journal
+            .reserve(claims.clone(), pending, hash, 100)
+            .await
+            .unwrap();
+        assert!(!first);
+        assert_eq!(current.connection_id, claims.connection_id);
+        assert_eq!(resent.connection_id, current.connection_id);
+        assert_eq!(resent.receipt, current.receipt);
+        assert_eq!(
+            serde_json::from_str::<Receipt>(&pending_payload).unwrap(),
+            current.receipt
+        );
+        assert_eq!(journal.get(confirmed).await.unwrap().state, CONFIRMED);
     }
 
     #[tokio::test]

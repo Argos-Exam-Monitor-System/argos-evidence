@@ -129,7 +129,7 @@ impl App {
             _ => return Err(ApiError::unavailable()),
         }
         self.publisher
-            .publish(&entry.receipt)
+            .publish(&entry)
             .await
             .map_err(|_| ApiError::unavailable())?;
         self.journal.set_state(id, CONFIRMED).await?;
@@ -155,7 +155,7 @@ impl App {
             if current.state != STORED {
                 continue;
             }
-            if self.publisher.publish(&current.receipt).await.is_err() {
+            if self.publisher.publish(&current).await.is_err() {
                 break;
             }
             if self.journal.set_state(id, CONFIRMED).await.is_err() {
