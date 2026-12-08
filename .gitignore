@@ -20,3 +20,10 @@ lcov.info
 .env
 .env.*
 !.env.example
+
+# Estado durável local (usar volume próprio em contêiner).
+.state/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+__pycache__/

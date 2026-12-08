@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[workspace.dependencies]
+argos-common = { path = "crates/argos-common" }
+axum = "0.8.9"
+base64 = "0.22.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+hex = "0.4"
+hmac = "0.13.0"
+jsonwebtoken = { version = "10.4", default-features = false, features = ["rust_crypto", "use_pem"] }
+lapin = { version = "4.13", default-features = false, features = ["tokio", "native-tls"] }
+md-5 = "0.10"
+# Só nos testes: chave ES256 sintética do emissor de teste (mesma versão do jsonwebtoken).
+p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "json"] }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
+rusty-s3 = { version = "0.12", default-features = false, features = ["rustcrypto", "xml"] }
+serde = { version = "1", features = ["derive"] }
+serde_jcs = "0.4.0"
+serde_json = "1"
+sha2 = "0.11.3"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"

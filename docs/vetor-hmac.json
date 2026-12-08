@@ -1,0 +1,62 @@
+{
+  "descricao": "Vetor de teste do HMAC encadeado (T16), com a forma canonica de eventos-e-integridade.md. Cliente, backend e argos-evidence rodam o mesmo teste com este arquivo. Dados sinteticos.",
+  "chave_base64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "casos": [
+    {
+      "evento": {
+        "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c01",
+        "connection_id": "7b1d3c5e-2f4a-4b6c-9d8e-0a1b2c3d4e5f",
+        "sequence": 1,
+        "occurred_at": "2026-12-03T13:05:00Z",
+        "type": "monitoring_started",
+        "classification": "record",
+        "data": {}
+      },
+      "hmac_anterior": "0000000000000000000000000000000000000000000000000000000000000000",
+      "mensagem_canonica": "0000000000000000000000000000000000000000000000000000000000000000\n1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c01\n7b1d3c5e-2f4a-4b6c-9d8e-0a1b2c3d4e5f\n1\n2026-12-03T13:05:00Z\nmonitoring_started\nrecord\n\n\n{}\n\n",
+      "hmac": "6012a42413877c49ae97be6c2eb031aa6262876d5c397426634e93f3a2d7f02c"
+    },
+    {
+      "evento": {
+        "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c02",
+        "connection_id": "7b1d3c5e-2f4a-4b6c-9d8e-0a1b2c3d4e5f",
+        "sequence": 2,
+        "occurred_at": "2026-12-03T13:05:03Z",
+        "type": "process_started",
+        "classification": "alert",
+        "blacklist_item": "Programa de IA Exemplo",
+        "blacklist_version": 2,
+        "data": {
+          "path": "C:\\Users\\aluno\\Downloads\\iaexemplo.exe",
+          "original_name": "iaexemplo.exe",
+          "name": "iaexemplo.exe",
+          "signed": false,
+          "pid": 4321
+        },
+        "evidence_id": "6c5b4a39-2817-4f06-9e5d-4c3b2a190807",
+        "evidence_sha256": "9ebb1d6277690d8bb8dc4f5035fe440d9dbdc81c2b578c405769e54da4cd279e"
+      },
+      "hmac_anterior": "6012a42413877c49ae97be6c2eb031aa6262876d5c397426634e93f3a2d7f02c",
+      "mensagem_canonica": "6012a42413877c49ae97be6c2eb031aa6262876d5c397426634e93f3a2d7f02c\n1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c02\n7b1d3c5e-2f4a-4b6c-9d8e-0a1b2c3d4e5f\n2\n2026-12-03T13:05:03Z\nprocess_started\nalert\nPrograma de IA Exemplo\n2\n{\"name\":\"iaexemplo.exe\",\"original_name\":\"iaexemplo.exe\",\"path\":\"C:\\\\Users\\\\aluno\\\\Downloads\\\\iaexemplo.exe\",\"pid\":4321,\"signed\":false}\n6c5b4a39-2817-4f06-9e5d-4c3b2a190807\n9ebb1d6277690d8bb8dc4f5035fe440d9dbdc81c2b578c405769e54da4cd279e",
+      "hmac": "970138d9fca6f29bb6b3dd64edb078b67aeb9c8592cc97ad708d680135a912f1"
+    },
+    {
+      "evento": {
+        "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c03",
+        "connection_id": "7b1d3c5e-2f4a-4b6c-9d8e-0a1b2c3d4e5f",
+        "sequence": 3,
+        "occurred_at": "2026-12-03T13:06:10Z",
+        "type": "window_focus_changed",
+        "classification": "record",
+        "blacklist_version": 2,
+        "data": {
+          "title": "Área de Trabalho — Avaliação \"final\"",
+          "process": "explorer.exe"
+        }
+      },
+      "hmac_anterior": "970138d9fca6f29bb6b3dd64edb078b67aeb9c8592cc97ad708d680135a912f1",
+      "mensagem_canonica": "970138d9fca6f29bb6b3dd64edb078b67aeb9c8592cc97ad708d680135a912f1\n1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c03\n7b1d3c5e-2f4a-4b6c-9d8e-0a1b2c3d4e5f\n3\n2026-12-03T13:06:10Z\nwindow_focus_changed\nrecord\n\n2\n{\"process\":\"explorer.exe\",\"title\":\"Área de Trabalho — Avaliação \\\"final\\\"\"}\n\n",
+      "hmac": "8093d14d255c340973c6fe35369a06d2215bbdee897be2088bada87c72deceda"
+    }
+  ]
+}

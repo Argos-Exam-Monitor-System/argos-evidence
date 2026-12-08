@@ -14,10 +14,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM debian:trixie-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates libssl3t64 \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --no-create-home --shell /usr/sbin/nologin argos
+    && useradd --system --no-create-home --shell /usr/sbin/nologin argos \
+    && install -d -o argos -g argos -m 700 /var/lib/argos-evidence
 COPY --from=build /usr/local/bin/argos-evidence /usr/local/bin/argos-evidence
+ENV ARGOS_EVIDENCE_STATE_DIR=/var/lib/argos-evidence
 USER argos
 # Em produção o serviço responde em /evidence na porta 8082 (contrato de evidências, INF-I2).
 EXPOSE 8082
