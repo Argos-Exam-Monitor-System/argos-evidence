@@ -1,4 +1,4 @@
-use crate::journal::Receipt;
+use crate::journal::{Entry, Receipt};
 use lapin::{
     BasicProperties, Channel, Connection, ConnectionProperties, ExchangeKind,
     options::{
@@ -6,11 +6,29 @@ use lapin::{
     },
     types::FieldTable,
 };
+use serde::Serialize;
 use std::time::Duration;
 use tokio::sync::Mutex;
+use uuid::Uuid;
 
 const EXCHANGE: &str = "argos.evidencias";
 const QUEUE: &str = "api.evidencias.recebidas";
+
+#[derive(Serialize)]
+struct ReceiptMessage<'a> {
+    #[serde(flatten)]
+    receipt: &'a Receipt,
+    connection_id: Uuid,
+}
+
+impl<'a> From<&'a Entry> for ReceiptMessage<'a> {
+    fn from(entry: &'a Entry) -> Self {
+        Self {
+            receipt: &entry.receipt,
+            connection_id: entry.connection_id,
+        }
+    }
+}
 
 struct Session {
     connection: Connection,
@@ -68,7 +86,7 @@ impl Publisher {
         })
     }
 
-    async fn with_session(&self, receipt: Option<&Receipt>) -> Result<(), ()> {
+    async fn with_session(&self, receipt: Option<ReceiptMessage<'_>>) -> Result<(), ()> {
         let mut slot = self.session.lock().await;
         let operation = async {
             if !slot.as_ref().is_some_and(|session| {
@@ -78,7 +96,7 @@ impl Publisher {
             }
             if let Some(receipt) = receipt {
                 let session = slot.as_ref().ok_or(())?;
-                let payload = serde_json::to_vec(receipt).map_err(|_| ())?;
+                let payload = serde_json::to_vec(&receipt).map_err(|_| ())?;
                 let confirmation = session
                     .channel
                     .basic_publish(
@@ -92,7 +110,7 @@ impl Publisher {
                         BasicProperties::default()
                             .with_content_type("application/json".into())
                             .with_delivery_mode(2)
-                            .with_message_id(receipt.evidence_id.to_string().into()),
+                            .with_message_id(receipt.receipt.evidence_id.to_string().into()),
                     )
                     .await
                     .map_err(|_| ())?
@@ -114,10 +132,35 @@ impl Publisher {
         result
     }
 
-    pub async fn publish(&self, receipt: &Receipt) -> Result<(), ()> {
-        self.with_session(Some(receipt)).await
+    pub async fn publish(&self, entry: &Entry) -> Result<(), ()> {
+        self.with_session(Some(entry.into())).await
     }
     pub async fn healthy(&self) -> bool {
         self.with_session(None).await.is_ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::journal::STORED;
+
+    #[test]
+    fn publishes_original_payload_with_the_connection_from_the_entry() {
+        let entry = Entry {
+            receipt: Receipt {
+                evidence_id: Uuid::new_v4(),
+                storage_key: "sessoes/unidade/participacao/evidencia.jpg".into(),
+                sha256: "a".repeat(64),
+                size_bytes: 42,
+                received_at: "2026-12-08T17:00:00.042Z".into(),
+            },
+            connection_id: Uuid::new_v4(),
+            state: STORED,
+        };
+        let mut expected = serde_json::to_value(&entry.receipt).unwrap();
+        expected["connection_id"] = serde_json::json!(entry.connection_id);
+        let wire = serde_json::to_value(ReceiptMessage::from(&entry)).unwrap();
+        assert_eq!(wire, expected);
     }
 }

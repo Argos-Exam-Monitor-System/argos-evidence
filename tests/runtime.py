@@ -191,7 +191,14 @@ def drain():
     counts = CONTEXT.setdefault('message_counts', {})
     for message in messages:
         payload = json.loads(message['payload'])
-        check(set(payload) == {'evidence_id', 'storage_key', 'sha256', 'size_bytes', 'received_at'}, 'Payload incompatível')
+        check(set(payload) == {
+            'evidence_id', 'storage_key', 'sha256', 'size_bytes', 'received_at', 'connection_id'
+        }, 'Payload incompatível')
+        index = next((index for index, participant in enumerate(CONTEXT['participants'])
+                      if participant['connection_id'] == payload['connection_id']), None)
+        check(index is not None, 'Conexão do aviso não veio da claim autenticada')
+        check(payload['storage_key'] == storage_key(payload['evidence_id'], index),
+              'Conexão fora da sessão ou participação da chave')
         properties = message['properties']
         check(properties['delivery_mode'] == 2, 'Mensagem não persistente')
         check(properties['message_id'] == payload['evidence_id'], 'Idempotência AMQP incompatível')
@@ -432,14 +439,28 @@ def broker_recovered():
             break
         time.sleep(1)
     check(CONTEXT.get('message_counts', {}).get(evidence_id, 0) == 1, 'Aviso pendente não recuperado autonomamente após recriação')
+    wire = CONTEXT['messages'][evidence_id]
+    check(wire == {**CONTEXT['legacy_pending_payload'], 'connection_id': CONTEXT['legacy_pending_connection']},
+          'Recuperação alterou o recibo original ou perdeu a conexão persistida')
     upload(evidence_id, token=CONTEXT['participants'][1]['proof'], expected=200)
     check(len(versions(evidence_id, 1)) == 1, 'Broker recuperado regravou objeto')
     drain()
     check(CONTEXT['message_counts'][evidence_id] == 1, 'Aviso não recuperado exatamente uma vez no cenário normal')
-    emit('RabbitMQ-recuperado-aviso-duravel-recuperado-sem-novo-upload')
+    emit('RabbitMQ-recuperado-recibo-legado-com-origem-e-metadados-preservados')
 
 
 def prepare_restart():
+    with sqlite3.connect('/evidence-state/receipts.sqlite3') as db:
+        payload, connection_id, state = db.execute(
+            'SELECT payload, connection_id, state FROM receipts WHERE evidence_id = ?',
+            (CONTEXT['broker_down_id'],),
+        ).fetchone()
+    legacy = json.loads(payload)
+    check(state == 2 and 'connection_id' not in legacy,
+          'O fixture de recuperação deve conter recibo legado pendente')
+    CONTEXT['legacy_pending_payload'] = legacy
+    CONTEXT['legacy_pending_connection'] = connection_id
+
     evidence_id = str(uuid4())
     participant = CONTEXT['participants'][1]
     payload = dict(evidence_id=evidence_id, storage_key=storage_key(evidence_id, 1),

@@ -61,6 +61,19 @@ O objeto usa `sessoes/{session_id}/{participation_id}/{evidence_id}.jpg`, com se
 
 A gravação usa uma parte multipart, com checksum de transporte, e finalização `If-None-Match: *`. O PUT condicional simples retornou 404 para chave nova no MinIO fixado; a finalização multipart segue o mecanismo já testado pela infra na T48. O corpo da resposta de finalização também é validado, pois S3 pode responder 200 contendo um erro XML. Falhas podem deixar partes não finalizadas; a identidade de evidências não tem `AbortMultipartUpload`, portanto sua inspeção e limpeza exigem administração. Nenhuma permissão de exclusão foi acrescentada.
 
+## Recibo AMQP
+
+O exchange `argos.evidencias` recebe a routing key `api.evidencias.recebidas`.
+O body é JSON persistente com `message_id=evidence_id`. Os seis campos são
+`evidence_id`, `storage_key`, `sha256`, `size_bytes`, `received_at` e
+`connection_id`. O último é o UUID da claim autenticada persistida no
+journal (P-02 da T23). Ele é acrescentado ao publicar, inclusive na
+recuperação de um aviso gravado por uma versão anterior. O publisher mantém
+os outros campos e o horário originais. A API aceita avisos legados para
+reconciliação com o evento de origem e verifica o vínculo quando recebe
+`connection_id`.
+[Contrato de mensageria](https://github.com/Argos-Exam-Monitor-System/argos-backend/blob/develop/docs/contracts/messaging.md).
+
 ## Persistência, reenvio e recuperação
 
 O diretório de estado contém `receipts.sqlite3` em WAL com sincronização FULL e uma trava de escritor. O registro liga o id ao hash, ao escopo assinado e ao payload original do aviso. Ele não contém JPEGs ou tokens. Só uma instância escritora pode usar esse diretório; réplicas com volumes distintos não compartilham idempotência nem cota.
@@ -87,7 +100,7 @@ O executor usa o `compose.yaml`, o realm, os jobs e a topologia do checkout da i
 
 Verifica upload, rejeições, limite com streaming, concorrência, permissões S3, ausência de rota, queda do broker, recuperação sem regravação, recriação do contêiner e indisponibilidade do MinIO. A fixture JPEG contém apenas uma imagem sintética de 8 × 8 pixels. Resultados JSONL ficam em `target/<projeto>/results.jsonl`, sem segredos. No fim, somente os contêineres desse projeto são parados; os volumes são preservados, sem `down -v` ou prune. O runner guarda tokens sintéticos temporariamente no volume de teste para as fases de recuperação; esse volume não deve ser compartilhado ou versionado.
 
-O ensaio do sistema inteiro ainda depende da T23 (consumidor/estados), T25 (envio pelo cliente) e aplicação executável de relatórios. O runner registra esses fluxos como BLOCKED; HTTP gerado pelo teste e aviso encontrado na fila não contam como E2E desses componentes.
+O ensaio automático deste repositório verifica o produtor T22. A integração local com o consumidor da T23 tem registro próprio. O sistema completo ainda depende da T25 (envio pelo cliente) e da etapa de relatórios prevista no runner. O runner registra esses fluxos como BLOCKED; HTTP gerado pelo teste e aviso encontrado na fila não contam como E2E desses componentes.
 
 ## Branches
 
