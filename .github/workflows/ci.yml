@@ -1,0 +1,87 @@
+# CI do Serviço de Evidências (T40-evidence, issue #3).
+# Roda em todo PR para `develop` ou `main` e em todo push nesses dois branches.
+# Se qualquer passo falhar, o check fica vermelho e o merge é bloqueado.
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch: # permite rodar na mão pela aba Actions
+
+# Um push novo no mesmo PR cancela a execução anterior, que já ficou velha.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Linux
+    # O serviço roda em contêiner Linux, então o CI também.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Instalar o Rust (stable) com rustfmt, clippy e llvm-tools
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy, llvm-tools-preview
+
+      - name: Cache do Cargo (dependências e target/)
+        uses: Swatinem/rust-cache@v2
+
+      - name: Instalar o cargo-llvm-cov
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Formatação (cargo fmt)
+        run: cargo fmt --all -- --check
+
+      # --all-targets inclui os testes; -D warnings transforma qualquer aviso em erro.
+      # --locked falha se o Cargo.lock não estiver atualizado no commit.
+      - name: Análise estática (cargo clippy)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Testes (cargo test)
+        run: cargo test --workspace --locked
+
+      # Roda os testes de novo, agora instrumentados, e mede quais linhas foram executadas.
+      - name: Cobertura (cargo llvm-cov)
+        run: |
+          cargo llvm-cov --workspace --locked --html
+          cargo llvm-cov report --lcov --output-path target/llvm-cov/lcov.info
+          echo '## Cobertura' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cargo llvm-cov report --summary-only >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar o relatório de cobertura
+        uses: actions/upload-artifact@v7
+        with:
+          name: cobertura
+          path: |
+            target/llvm-cov/html/
+            target/llvm-cov/lcov.info
+          if-no-files-found: error
+
+  image:
+    name: Imagem Docker
+    # A mesma imagem que o deploy constrói no servidor (T56). Só constrói, não publica.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Construir a imagem
+        run: docker build --pull -t argos-evidence:ci .
