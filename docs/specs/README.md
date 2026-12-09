@@ -6,7 +6,7 @@ Antes da implementação, Murilo revisa e aprova explicitamente a spec e suas pr
 
 | Issue | Tarefa | Spec | Status | Pendências |
 | --- | --- | --- | --- | --- |
-| [#1](https://github.com/Argos-Exam-Monitor-System/argos-evidence/issues/1) | T22 · Serviço de Evidências (Rust/Axum) | [001](001-servico-evidencias.md) | EM REVISÃO | 17 testes locais e 29 verificações reais PASS; quatro fluxos BLOCKED. CI, revisão, produção com volume e recuperação S3 incerta pendentes |
+| [#1](https://github.com/Argos-Exam-Monitor-System/argos-evidence/issues/1) | T22 · Serviço de Evidências (Rust/Axum) | [001](001-servico-evidencias.md) | EM REVISÃO | 17 testes locais e 29 verificações reais PASS; quatro fluxos BLOCKED no ensaio do serviço. O envio pelo cliente real (CT-073) passou no ensaio da T25, registrado na seção 12 da spec. CI, revisão, produção com volume e recuperação S3 incerta pendentes |
 
 Trabalhar em uma issue por vez e apresentar o resultado a Murilo antes de passar à próxima. Não fazer commit, push, merge ou fechar issue automaticamente. Usar branches `tipo/descricao-curta` e mensagens `tipo: descrição curta`, sem assinatura ou coautoria do agente.
 

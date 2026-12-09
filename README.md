@@ -100,7 +100,7 @@ O executor usa o `compose.yaml`, o realm, os jobs e a topologia do checkout da i
 
 Verifica upload, rejeições, limite com streaming, concorrência, permissões S3, ausência de rota, queda do broker, recuperação sem regravação, recriação do contêiner e indisponibilidade do MinIO. A fixture JPEG contém apenas uma imagem sintética de 8 × 8 pixels. Resultados JSONL ficam em `target/<projeto>/results.jsonl`, sem segredos. No fim, somente os contêineres desse projeto são parados; os volumes são preservados, sem `down -v` ou prune. O runner guarda tokens sintéticos temporariamente no volume de teste para as fases de recuperação; esse volume não deve ser compartilhado ou versionado.
 
-O ensaio automático deste repositório verifica o produtor T22. A integração local com o consumidor da T23 tem registro próprio. O sistema completo ainda depende da T25 (envio pelo cliente) e da etapa de relatórios prevista no runner. O runner registra esses fluxos como BLOCKED; HTTP gerado pelo teste e aviso encontrado na fila não contam como E2E desses componentes.
+O ensaio automático deste repositório verifica o produtor T22. A integração local com o consumidor da T23 tem registro próprio. O envio pelo cliente real (T25) foi exercitado pelo ensaio do argos-client (`tests/t25/run_real_evidence.py`), registrado na seção 12 da SPEC-001. O runner deste repositório não roda o cliente e continua registrando esse fluxo como BLOCKED, assim como a etapa de relatórios; HTTP gerado pelo teste e aviso encontrado na fila não contam como E2E desses componentes.
 
 ## Branches
 
